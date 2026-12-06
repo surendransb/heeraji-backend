@@ -99,7 +99,7 @@ class ProductDetailView(APIView):
 
             data = ProductSerializer(product).data
             variants = product.variants.filter(is_active=True)
-            data["variants"]          = ProductVariantSerializer(variants, many=True).data
+            data["variants"]          = ProductVariantSerializer(variants, many=True, context={"request": request}).data
             data["total_variants"]    = variants.count()
             data["total_stock_units"] = (variants.aggregate(t=Sum("current_stock"))["t"] or 0)
             return Response(data, status=status.HTTP_200_OK)
@@ -184,7 +184,7 @@ class ProductVariantListCreateView(APIView):
                 qs = qs.filter(is_active=(is_active.lower() == "true"))
 
             qs = qs.order_by("product__name", "size", "colour")
-            serializer = ProductVariantSerializer(qs, many=True)
+            serializer = ProductVariantSerializer(qs, many=True, context={"request": request})
             return Response(serializer.data, status=status.HTTP_200_OK)
 
         except Exception as e:
@@ -217,11 +217,11 @@ class ProductVariantListCreateView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            serializer = ProductVariantSerializer(data=data)
+            serializer = ProductVariantSerializer(data=data, context={"request": request})
             if serializer.is_valid():
                 variant = serializer.save()
                 return Response(
-                    ProductVariantSerializer(variant).data, status=status.HTTP_201_CREATED
+                    ProductVariantSerializer(variant, context={"request": request}).data, status=status.HTTP_201_CREATED
                 )
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -246,7 +246,7 @@ class ProductVariantDetailView(APIView):
             if not variant:
                 return Response({"detail": "Variant not found."}, status=status.HTTP_404_NOT_FOUND)
 
-            data = ProductVariantSerializer(variant).data
+            data = ProductVariantSerializer(variant, context={"request": request}).data
             data["is_low_stock"] = variant.current_stock <= variant.low_stock_threshold
             movements = variant.stock_movements.order_by("-created_at")[:10]
             data["recent_movements"] = StockMovementSerializer(movements, many=True).data
@@ -264,7 +264,7 @@ class ProductVariantDetailView(APIView):
             if not variant:
                 return Response({"detail": "Variant not found."}, status=status.HTTP_404_NOT_FOUND)
 
-            serializer = ProductVariantSerializer(variant, data=request.data, partial=True)
+            serializer = ProductVariantSerializer(variant, data=request.data, partial=True, context={"request": request})
             if serializer.is_valid():
                 serializer.save()
                 return Response(serializer.data, status=status.HTTP_200_OK)
@@ -293,6 +293,86 @@ class ProductVariantDetailView(APIView):
                 {"detail": "Something went wrong."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
+
+
+class VariantImageListCreateView(APIView):
+
+    def get(self, request, variant_pk):
+        try:
+            variant = ProductVariant.objects.filter(pk=variant_pk).first()
+            if not variant:
+                return Response({"detail": "Variant not found."}, status=status.HTTP_404_NOT_FOUND)
+            images = variant.images.all()
+            serializer = ProductVariantImageSerializer(images, many=True, context={"request": request})
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        except Exception as e:
+            logger.exception("VariantImageListCreateView.get: error for variant_pk=%s | %s", variant_pk, str(e))
+            return Response({"detail": "Something went wrong."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    def post(self, request, variant_pk):
+        try:
+            variant = ProductVariant.objects.filter(pk=variant_pk).first()
+            if not variant:
+                return Response({"detail": "Variant not found."}, status=status.HTTP_404_NOT_FOUND)
+            data = request.data.copy()
+            data["variant"] = variant_pk
+            is_primary = data.get("is_primary", "false")
+            if isinstance(is_primary, str):
+                data["is_primary"] = is_primary.lower() == "true"
+            if data.get("is_primary"):
+                variant.images.update(is_primary=False)
+            serializer = ProductVariantImageSerializer(data=data, context={"request": request})
+            if serializer.is_valid():
+                img = serializer.save()
+                if not variant.images.filter(is_primary=True).exists():
+                    img.is_primary = True
+                    img.save(update_fields=["is_primary"])
+                return Response(ProductVariantImageSerializer(img, context={"request": request}).data, status=status.HTTP_201_CREATED)
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            logger.exception("VariantImageListCreateView.post: error for variant_pk=%s | %s", variant_pk, str(e))
+            return Response({"detail": "Something went wrong."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class VariantImageDetailView(APIView):
+
+    def _get_image(self, pk):
+        try:
+            return ProductVariantImage.objects.select_related("variant").get(pk=pk)
+        except ProductVariantImage.DoesNotExist:
+            return None
+
+    def put(self, request, pk):
+        try:
+            img = self._get_image(pk)
+            if not img:
+                return Response({"detail": "Image not found."}, status=status.HTTP_404_NOT_FOUND)
+            img.variant.images.update(is_primary=False)
+            img.is_primary = True
+            img.save(update_fields=["is_primary"])
+            return Response(ProductVariantImageSerializer(img, context={"request": request}).data, status=status.HTTP_200_OK)
+        except Exception as e:
+            logger.exception("VariantImageDetailView.put: error for id=%s | %s", pk, str(e))
+            return Response({"detail": "Something went wrong."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    def delete(self, request, pk):
+        try:
+            img = self._get_image(pk)
+            if not img:
+                return Response({"detail": "Image not found."}, status=status.HTTP_404_NOT_FOUND)
+            was_primary = img.is_primary
+            variant = img.variant
+            img.image.delete(save=False)
+            img.delete()
+            if was_primary:
+                next_img = variant.images.first()
+                if next_img:
+                    next_img.is_primary = True
+                    next_img.save(update_fields=["is_primary"])
+            return Response({"detail": "Image deleted."}, status=status.HTTP_200_OK)
+        except Exception as e:
+            logger.exception("VariantImageDetailView.delete: error for id=%s | %s", pk, str(e))
+            return Response({"detail": "Something went wrong."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 class StockReceiveView(APIView):
