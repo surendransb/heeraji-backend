@@ -7,6 +7,7 @@ class ProductSerializer(serializers.ModelSerializer):
         model = Product
         fields = "__all__"
 
+
 class ProductVariantSerializer(serializers.ModelSerializer):
     primary_image = serializers.SerializerMethodField()
 
@@ -30,10 +31,12 @@ class ProductVariantSerializer(serializers.ModelSerializer):
             pass
         return None
 
+
 class ProductVariantImageSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProductVariantImage
         fields = "__all__"
+
 
 class StockMovementSerializer(serializers.ModelSerializer):
     class Meta:

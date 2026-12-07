@@ -4,24 +4,25 @@ from .views import (
     ProductDetailView,
     ProductVariantListCreateView,
     ProductVariantDetailView,
-    VariantImageListCreateView,
-    VariantImageDetailView,
     StockReceiveView,
     StockIssueView,
     StockMovementListView,
     AvailableStockView,
     LowStockAlertView,
     DashboardView,
+    VariantImageListCreateView,
+    VariantImageDetailView,
 )
 
 urlpatterns = [
     path("products/",          ProductListCreateView.as_view(),  name="product-list-create"),
     path("products/<int:pk>/", ProductDetailView.as_view(),      name="product-detail"),
 
-    path("variants/",                                   ProductVariantListCreateView.as_view(), name="variant-list-create"),
-    path("variants/<int:pk>/",                          ProductVariantDetailView.as_view(),     name="variant-detail"),
-    path("variants/<int:variant_pk>/images/",           VariantImageListCreateView.as_view(),   name="variant-image-list-create"),
-    path("variants/images/<int:pk>/",                   VariantImageDetailView.as_view(),       name="variant-image-detail"),
+    path("variants/",          ProductVariantListCreateView.as_view(), name="variant-list-create"),
+    path("variants/<int:pk>/", ProductVariantDetailView.as_view(),     name="variant-detail"),
+
+    path("variants/<int:variant_pk>/images/", VariantImageListCreateView.as_view(), name="variant-image-list-create"),
+    path("variants/images/<int:pk>/",         VariantImageDetailView.as_view(),     name="variant-image-detail"),
 
     path("stock/receive/",     StockReceiveView.as_view(),       name="stock-receive"),
     path("stock/issue/",       StockIssueView.as_view(),         name="stock-issue"),
