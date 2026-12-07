@@ -649,7 +649,7 @@ class VariantImageListCreateView(APIView):
                 return Response({"detail": "Variant not found."}, status=status.HTTP_404_NOT_FOUND)
 
             images = variant.images.all()
-            serializer = ProductVariantImageSerializer(images, many=True)
+            serializer = ProductVariantImageSerializer(images, many=True, context={"request": request})
             return Response(serializer.data, status=status.HTTP_200_OK)
 
         except Exception as e:
@@ -674,7 +674,7 @@ class VariantImageListCreateView(APIView):
                 image=image_file,
                 is_primary=is_primary,
             )
-            return Response(ProductVariantImageSerializer(img).data, status=status.HTTP_201_CREATED)
+            return Response(ProductVariantImageSerializer(img, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
         except Exception as e:
             logger.exception("VariantImageListCreateView.post: error | %s", str(e))
@@ -698,7 +698,7 @@ class VariantImageDetailView(APIView):
             img.variant.images.update(is_primary=False)
             img.is_primary = True
             img.save(update_fields=["is_primary"])
-            return Response(ProductVariantImageSerializer(img).data, status=status.HTTP_200_OK)
+            return Response(ProductVariantImageSerializer(img, context={"request": request}).data, status=status.HTTP_200_OK)
 
         except Exception as e:
             logger.exception("VariantImageDetailView.put: error | %s", str(e))
